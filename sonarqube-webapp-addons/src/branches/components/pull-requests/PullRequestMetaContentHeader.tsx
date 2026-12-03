@@ -26,7 +26,7 @@ import { MetricKey, MetricType } from '~shared/types/metrics';
 import { getLeakValue } from '~sq-server-commons/components/measure/utils';
 import LastAnalysisLabel from '~sq-server-commons/components/overview/LastAnalysisLabel';
 import { findMeasure } from '~sq-server-commons/helpers/measures';
-import { formatMeasure } from '~sq-server-commons/sonar-aligned/helpers/measures';
+import { formatMeasure } from '~adapters/helpers/measures';
 import { CurrentBranchLikeMergeInformation } from '../branch-like/CurrentBranchLikeMergeInformation';
 
 interface Props {

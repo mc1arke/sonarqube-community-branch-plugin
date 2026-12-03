@@ -28,7 +28,7 @@ import { translate } from '~sq-server-commons/helpers/l10n';
 import { getBranchLikeUrl } from '~sq-server-commons/helpers/urls';
 import { withRouter } from '~shared/components/hoc/withRouter';
 import { isBranch, isPullRequest } from '~shared/helpers/branch-like';
-import { queryToSearchString } from '~sq-server-commons/sonar-aligned/helpers/urls';
+import { queryToSearchString } from '~shared/helpers/query';
 import { BranchLike, BranchLikeTree } from '~sq-server-commons/types/branch-like';
 import { Component } from '~sq-server-commons/types/types';
 import MenuItemList from './MenuItemList';

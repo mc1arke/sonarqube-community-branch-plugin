@@ -20,7 +20,7 @@
 
 import { Button, LinkStandalone, Tooltip, TooltipSide } from '@sonarsource/echoes-react';
 import { FormattedMessage, useIntl } from 'react-intl';
-import { Image } from '~adapters/components/common/Image';
+import { Image } from '~shared/components/common/Image';
 import { useAlmIconSrc } from '~adapters/helpers/almIcons';
 import { isDefined, isStringDefined } from '~shared/helpers/types';
 import { PullRequest } from '~shared/types/branch-like';
