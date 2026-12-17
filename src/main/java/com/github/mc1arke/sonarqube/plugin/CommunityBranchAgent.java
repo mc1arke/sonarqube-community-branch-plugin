@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2021-2023 Michael Clarke
+ * Copyright (C) 2021-2026 Michael Clarke
  *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -18,11 +18,13 @@
  */
 package com.github.mc1arke.sonarqube.plugin;
 
+import javassist.ByteArrayClassPath;
 import javassist.CannotCompileException;
 import javassist.ClassPool;
 import javassist.CtClass;
 import javassist.CtConstructor;
 import javassist.CtMethod;
+import javassist.LoaderClassPath;
 import javassist.NotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,10 +33,11 @@ import org.sonar.core.platform.EditionProvider;
 import java.io.IOException;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
-import java.lang.instrument.UnmodifiableClassException;
 import java.security.ProtectionDomain;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 
 public final class CommunityBranchAgent {
@@ -45,55 +48,57 @@ public final class CommunityBranchAgent {
         super();
     }
 
-    public static void premain(String args, Instrumentation instrumentation) throws UnmodifiableClassException, ClassNotFoundException {
+    public static void premain(String args, Instrumentation instrumentation) {
         LOGGER.info("Loading agent");
 
         Component component = Component.fromString(args).orElseThrow(() -> new IllegalArgumentException("Invalid/missing agent argument"));
 
+        Map<String, Redefiner> redefiners = new HashMap<>();
         if (component == Component.CE) {
-            redefineEdition(instrumentation, "com.github.mc1arke.sonarqube.plugin.CommunityBranchPluginBootstrap", redefineIsAvailableFlag());
-            redefineEdition(instrumentation, "org.sonar.core.platform.PlatformEditionProvider", redefineOptionalEditionGetMethod());
-            redefineEdition(instrumentation, "org.sonar.server.almsettings.MultipleAlmFeature", redefineIsAvailableFlag());
+            redefiners.put("com/github/mc1arke/sonarqube/plugin/CommunityBranchPluginBootstrap", redefineIsAvailableFlag());
+            redefiners.put("org/sonar/core/platform/PlatformEditionProvider", redefineOptionalEditionGetMethod());
+            redefiners.put("org/sonar/server/almsettings/MultipleAlmFeature", redefineIsAvailableFlag());
         } else if (component == Component.WEB) {
-            redefineEdition(instrumentation, "com.github.mc1arke.sonarqube.plugin.CommunityBranchPluginBootstrap", redefineIsAvailableFlag());
-            redefineEdition(instrumentation, "org.sonar.server.almsettings.MultipleAlmFeature", redefineIsAvailableFlag());
-            redefineEdition(instrumentation, "org.sonar.server.newcodeperiod.ws.SetAction", redefineConstructorEditionProviderField(EditionProvider.Edition.DEVELOPER));
-            redefineEdition(instrumentation, "org.sonar.server.newcodeperiod.ws.UnsetAction", redefineConstructorEditionProviderField(EditionProvider.Edition.DEVELOPER));
+            redefiners.put("com/github/mc1arke/sonarqube/plugin/CommunityBranchPluginBootstrap", redefineIsAvailableFlag());
+            redefiners.put("org/sonar/server/almsettings/MultipleAlmFeature", redefineIsAvailableFlag());
+            redefiners.put("org/sonar/server/newcodeperiod/ws/SetAction", redefineConstructorEditionProviderField(EditionProvider.Edition.DEVELOPER));
+            redefiners.put("org/sonar/server/newcodeperiod/ws/UnsetAction", redefineConstructorEditionProviderField(EditionProvider.Edition.DEVELOPER));
         }
-    }
 
-    private static void redefineEdition(Instrumentation instrumentation, String targetClassName, Redefiner redefiner) throws ClassNotFoundException, UnmodifiableClassException {
         instrumentation.addTransformer(new ClassFileTransformer() {
-
             @Override
             public byte[] transform(ClassLoader loader, String className, Class<?> classBeingRedefined,
                                     ProtectionDomain protectionDomain, byte[] byteCode) {
-
-                String finalTargetClassName = targetClassName.replace(".", "/");
-
-                if (!className.equals(finalTargetClassName)) {
-                    return byteCode;
+                if (className == null) {
+                    return null;
                 }
 
-                LOGGER.debug("Transforming class {}", targetClassName);
-                try {
-                    ClassPool cp = ClassPool.getDefault();
-                    CtClass cc = cp.get(targetClassName);
+                Redefiner redefiner = redefiners.get(className);
+                if (redefiner == null) {
+                    return null;
+                }
 
+                LOGGER.debug("Transforming class {}", className);
+                try {
+                    ClassPool cp = new ClassPool(true);
+                    if (loader != null) {
+                        cp.appendClassPath(new LoaderClassPath(loader));
+                    }
+                    String targetClassName = className.replace('/', '.');
+                    cp.insertClassPath(new ByteArrayClassPath(targetClassName, byteCode));
+
+                    CtClass cc = cp.get(targetClassName);
                     redefiner.redefine(cc);
 
-                    byteCode = cc.toBytecode();
+                    byte[] transformed = cc.toBytecode();
                     cc.detach();
-                } catch (NotFoundException | CannotCompileException | IOException e) {
-                    LOGGER.error("Could not transform class {}}, will use default class definition", targetClassName, e);
+                    return transformed;
+                } catch (NotFoundException | CannotCompileException | IOException | RuntimeException e) {
+                    LOGGER.error("Could not transform class {}, will use default class definition", className, e);
+                    return null;
                 }
-
-                return byteCode;
             }
-
         });
-
-        instrumentation.retransformClasses(Class.forName(targetClassName));
     }
 
 
