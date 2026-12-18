@@ -59,7 +59,7 @@ compileJava {
 }
 
 dependencies {
-    testImplementation('org.wiremock:wiremock-standalone:3.13.2')
+    testImplementation('org.wiremock:wiremock-standalone:3.13.3')
     githubApiUnbridged('org.kohsuke:github-api-unbridged:1.330')
 
     mockitoAgent("org.mockito:mockito-core:5.14.2")
