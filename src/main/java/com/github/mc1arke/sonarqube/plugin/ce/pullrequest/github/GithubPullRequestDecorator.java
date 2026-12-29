@@ -27,10 +27,14 @@ import java.util.Optional;
 
 import org.kohsuke.github.GHCheckRun;
 import org.kohsuke.github.GHCheckRunBuilder;
+import org.kohsuke.github.GHFileNotFoundException;
 import org.kohsuke.github.GHIssueComment;
 import org.kohsuke.github.GHPullRequest;
 import org.kohsuke.github.GHRepository;
+import org.kohsuke.github.GHUser;
 import org.kohsuke.github.GitHub;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.sonar.api.ce.posttask.QualityGate;
 import org.sonar.api.issue.impact.Severity;
 import org.sonar.db.alm.setting.ALM;
@@ -51,6 +55,7 @@ import com.github.mc1arke.sonarqube.plugin.ce.pullrequest.report.ReportGenerator
 
 public class GithubPullRequestDecorator implements PullRequestBuildStatusDecorator {
 
+    private static final Logger logger = LoggerFactory.getLogger(GithubPullRequestDecorator.class);
     private static final String DEFAULT_CHECK_RUN_NAME = "SonarQube Code Analysis";
     private final GithubClientFactory githubClientFactory;
     private final ReportGenerator reportGenerator;
@@ -131,11 +136,20 @@ public class GithubPullRequestDecorator implements PullRequestBuildStatusDecorat
         GHIssueComment summaryComment = pullRequest.comment(summary);
 
         for (GHIssueComment comment : pullRequest.getComments()) {
-            if ("Bot".equalsIgnoreCase(comment.getUser().getType())
-                && summaryComment.getUser().getId() == comment.getUser().getId()
-                && (comment.getBody().contains(projectCommentMarker + "\n") || comment.getBody().contains(projectCommentMarker + "\r"))
+            if ((comment.getBody().contains(projectCommentMarker + "\n") || comment.getBody().contains(projectCommentMarker + "\r"))
                 && comment.getId() != summaryComment.getId()) {
-                comment.delete();
+                GHUser commentAuthor;
+                try {
+                    commentAuthor = comment.getUser();
+                } catch (GHFileNotFoundException e) {
+                    logger.debug("Could not resolve author for GitHub comment {}. Skipping it during summary cleanup.", comment.getId(), e);
+                    continue;
+                }
+
+                if ("Bot".equalsIgnoreCase(commentAuthor.getType())
+                    && summaryComment.getUser().getId() == commentAuthor.getId()) {
+                    comment.delete();
+                }
             }
         }
 
