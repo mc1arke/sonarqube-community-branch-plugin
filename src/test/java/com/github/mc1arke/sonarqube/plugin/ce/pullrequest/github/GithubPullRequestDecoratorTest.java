@@ -44,6 +44,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.kohsuke.github.GHCheckRun;
 import org.kohsuke.github.GHCheckRunBuilder;
+import org.kohsuke.github.GHFileNotFoundException;
 import org.kohsuke.github.GHIssueComment;
 import org.kohsuke.github.GHPullRequest;
 import org.kohsuke.github.GHRepository;
@@ -143,7 +144,9 @@ class GithubPullRequestDecoratorTest {
         GHIssueComment comment4 = createComment("summary comment from other bot user, with project ID. **Project ID:** project-key\n", "Bot", 999, 4);
         GHIssueComment comment5 = createComment("summary comment from other bot user, with project ID. **Project ID:** project-key\n", "User", 111, 5);
         GHIssueComment summaryComment = createComment("summary comment from current bot user, with project ID. **Project ID:** project-key\r", "Bot", 123, 6);
-        when(pullRequest.getComments()).thenReturn(List.of(comment1, comment2, comment3, comment4, comment5, summaryComment));
+        GHIssueComment unresolvedAuthorComment = createComment("comment with **Project ID:** project-key\n", "Bot", 0, 7);
+        when(unresolvedAuthorComment.getUser()).thenThrow(new GHFileNotFoundException("user lookup returned 404"));
+        when(pullRequest.getComments()).thenReturn(List.of(unresolvedAuthorComment, comment1, comment2, comment3, comment4, comment5, summaryComment));
         when(pullRequest.comment(any(String.class))).thenReturn(summaryComment);
         when(repository.getPullRequest(anyInt())).thenReturn(pullRequest);
         when(pullRequest.getHtmlUrl()).thenReturn(URI.create("http://url.of/pull/request").toURL());
@@ -188,6 +191,8 @@ class GithubPullRequestDecoratorTest {
         verify(comment4, never()).delete();
         verify(comment5, never()).delete();
         verify(summaryComment, never()).delete();
+        verify(unresolvedAuthorComment, never()).delete();
+        verify(unresolvedAuthorComment).getUser();
 
         verify(pullRequest).comment("report summary");
         verify(pullRequest).getHtmlUrl();
